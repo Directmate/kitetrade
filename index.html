@@ -4,118 +4,240 @@
 <title>Kite Paper Trading</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;font:13px/1.4 "Segoe UI",Arial,sans-serif;color:#444;background:#fff}
-header{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid #eee}
-.logo{color:#ff5722;font-weight:700;font-size:18px}
-.wrap{display:flex;min-height:calc(100vh - 50px)}
-#wl{width:380px;border-right:1px solid #eee}#main{flex:1;padding:16px 24px;overflow:auto}
-.row{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #f3f3f3;cursor:pointer}
-.row:hover{background:#fafafa}.up{color:#4caf50}.dn{color:#df514c}
-.tabs a{margin-right:20px;padding-bottom:6px;cursor:pointer;color:#666}.tabs a.on{color:#ff5722;border-bottom:2px solid #ff5722}
-table{width:100%;border-collapse:collapse;margin-top:10px}th,td{padding:8px;text-align:right;border-bottom:1px solid #f0f0f0}
-th:first-child,td:first-child{text-align:left}th{color:#888;font-weight:500}
-button,input,select{font:inherit;padding:8px 14px;border:1px solid #ddd;border-radius:3px}
-button{cursor:pointer;color:#fff;border:0}.buy{background:#4184f3}.sell{background:#ff5722}.pri{background:#ff5722}
-.card{border:1px solid #eee;padding:14px;margin-bottom:14px;border-radius:3px}
-#auth{max-width:320px;margin:90px auto;text-align:center}#auth input{width:100%;margin:6px 0}
-.hide{display:none}
-@media print{header,#wl,.tabs,.noprint{display:none!important}.wrap{display:block}}
-@media(max-width:800px){.wrap{display:block}#wl{width:100%}}
+:root{--b:#387ed1;--g:#4caf50;--r:#df514c;--o:#ff5722;--m:#9b9b9b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#f3f4f6;font:15px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:#444}
+#app,#auth{max-width:480px;margin:0 auto;min-height:100vh;background:#fff;padding-bottom:70px}
+.hide{display:none!important}.up{color:var(--g)}.dn{color:var(--r)}.mut{color:var(--m)}
+.head{background:#eceef1;padding:18px 18px 14px}.head h1{margin:0;font-size:28px}
+.card{margin:14px;padding:16px;background:#fff;box-shadow:0 1px 6px #0002;border-radius:6px}
+input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:4px;font:inherit;margin:5px 0}
+button{font:inherit;border:0;border-radius:4px;padding:12px;cursor:pointer;color:#fff;background:var(--b)}
+.full{width:100%}.row{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #f0f0f0}
+.sub{font-size:12px;color:var(--m)}
+.tabs{display:flex;gap:22px;padding:12px 18px 0;background:#eceef1}.tabs a{padding-bottom:8px;color:#666;cursor:pointer}
+.tabs a.on{color:var(--b);border-bottom:2px solid var(--b)}
+.tag{padding:2px 8px;border-radius:3px;font-size:12px}.BUY{background:#e3eeff;color:var(--b)}.SELL{background:#fde8e8;color:var(--r)}
+.st{padding:3px 8px;font-size:12px;border-radius:3px;background:#eee}.COMPLETE{background:#e4f4e5;color:var(--g)}.REJECTED{background:#fde8e8;color:var(--r)}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:flex;background:#fff;border-top:1px solid #eee}
+nav a{flex:1;text-align:center;padding:10px 0;font-size:12px;color:#666;cursor:pointer}nav a.on{color:var(--b)}nav b{display:block;font-size:20px}
+#sheet{position:fixed;inset:0;background:#0006;z-index:5;display:flex;align-items:flex-end;justify-content:center}
+#sheet>div{background:#fff;width:100%;max-width:480px;padding:18px;border-radius:12px 12px 0 0}
+#bill{position:fixed;inset:0;background:#fff;z-index:9;overflow:auto;padding:20px}
+#bill table{width:100%;border-collapse:collapse;font-size:12px}#bill th,#bill td{padding:6px;border-bottom:1px solid #eee;text-align:right}
+#bill th:first-child,#bill td:first-child{text-align:left}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:6px;z-index:20}
+@media print{#app,#auth,#sheet,.noprint{display:none!important}#bill{position:static}}
 </style></head><body>
 
 <div id="auth">
-  <div class="logo" style="font-size:26px">Kite Paper</div><p>Paper trading · ₹10,00,000 virtual funds</p>
-  <input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
-  <button class="pri" style="width:100%" onclick="login()">Login</button>
-  <p><a href="#" onclick="signup();return false" style="color:#4184f3">Create account</a></p>
-  <p id="msg" class="dn"></p>
+  <div style="padding:60px 24px;text-align:center">
+    <div style="font-size:30px;font-weight:700;color:var(--o)">Kite Paper</div>
+    <p class="mut">Paper trading · ₹10,00,000 virtual funds</p>
+    <input id="nm" placeholder="Poora naam" class="hide">
+    <input id="em" type="email" placeholder="Email">
+    <input id="pw" type="password" placeholder="Password (kam se kam 6 characters)">
+    <button class="full" id="go" onclick="doAuth()">Login</button>
+    <p><a href="#" id="sw" onclick="swap();return false" style="color:var(--b)">Naya account banao</a></p>
+    <p id="err" class="dn"></p>
+  </div>
 </div>
 
 <div id="app" class="hide">
-<header><span class="logo">Kite Paper</span><span>Funds: <b id="cash"></b> &nbsp; <a href="#" onclick="sb.auth.signOut().then(()=>location.reload())">Logout</a></span></header>
-<div class="wrap">
-  <div id="wl"></div>
-  <div id="main">
-    <div class="card noprint" id="order">Select a stock from watchlist</div>
-    <div class="tabs noprint"><a id="t-pos" class="on" onclick="tab('pos')">Positions</a><a id="t-ord" onclick="tab('ord')">Orders</a><a id="t-bill" onclick="tab('bill')">Weekly Bill</a></div>
-    <div id="v"></div>
-  </div>
-</div></div>
+  <div class="head"><h1 id="title"></h1></div>
+  <div id="v"></div>
+  <nav>
+    <a id="n-wl" onclick="go('wl')"><b>🔖</b>Watchlist</a><a id="n-or" onclick="go('or')"><b>📖</b>Orders</a>
+    <a id="n-pf" onclick="go('pf')"><b>💼</b>Portfolio</a><a id="n-ac" onclick="go('ac')"><b>👤</b>Account</a>
+  </nav>
+</div>
+<div id="sheet" class="hide" onclick="if(event.target==this)closeSheet()"><div id="sh"></div></div>
+<div id="bill" class="hide"></div>
 
 <script>
-// 1) Yahan apna Supabase URL aur anon key daalo
-const sb = supabase.createClient("YOUR_SUPABASE_URL", "YOUR_SUPABASE_ANON_KEY");
-const base={RELIANCE:2900,TCS:4100,INFY:1850,HDFCBANK:1650,SBIN:800,ITC:470,TATAMOTORS:780,LIQUIDCASE:104.2};
-const px={...base};let trades=[],sel=null,cur="pos",user=null;
+// ===== Yahan apna Supabase URL aur anon/publishable key daalo =====
+const SB_URL="YOUR_SUPABASE_URL", SB_KEY="YOUR_SUPABASE_ANON_KEY";
+let sb,initErr="";
+try{sb=supabase.createClient(SB_URL.trim(),SB_KEY.trim())}catch(e){initErr="Supabase URL/key galat hai: "+e.message}
+
+const $=id=>document.getElementById(id);
 const f=n=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-const cls=n=>n>=0?"up":"dn";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cl=n=>n<0?"dn":n>0?"up":"";
+const TM=d=>new Date(d).toLocaleTimeString("en-IN",{hour12:false});
+const toast=m=>{const t=document.createElement("div");t.id="toast";t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2500)};
 
-async function login(){const{error}=await sb.auth.signInWithPassword({email:em.value,password:pw.value});error?msg.textContent=error.message:start()}
-async function signup(){const{error}=await sb.auth.signUp({email:em.value,password:pw.value});msg.textContent=error?error.message:"Account ban gaya, ab Login karo (email confirm ho to pehle confirm karo)"}
+// Sample prices (simulated)
+const base={"NIFTY 50":26000,"SENSEX":85000,"NIFTY BANK":59000,RELIANCE:1500,TCS:3100,HDFCBANK:1000,INFY:1550,ICICIBANK:1350,SBIN:950,ITC:410,LT:3900,BHARTIARTL:2100,AXISBANK:1250,KOTAKBANK:2100,TATASTEEL:170,WIPRO:260,MARUTI:16000,SUNPHARMA:1700,HINDUNILVR:2400,ONGC:240,PNB:115,VEDL:500};
+const idx=new Set(["NIFTY 50","SENSEX","NIFTY BANK"]);
+const px={...base};
+let user,orders=[],view="wl",otab="open",sheet={},mode="in";
+let wl=["NIFTY 50","SENSEX","NIFTY BANK","RELIANCE","TCS","HDFCBANK","INFY","SBIN","ITC","PNB"];
+try{wl=JSON.parse(localStorage.getItem("wl"))||wl}catch(e){}
+const saveWl=()=>{try{localStorage.setItem("wl",JSON.stringify(wl))}catch(e){}};
 
-async function start(){
-  const{data}=await sb.auth.getSession();if(!data.session)return;user=data.session.user;
-  auth.classList.add("hide");app.classList.remove("hide");await load();setInterval(tick,2000);
-}
-async function load(){const{data}=await sb.from("trades").select("*").order("created_at");trades=data||[];renderAll()}
-
-// average-cost calculation
-function calc(){
-  const pos={};let cash=1000000;const done=[];
-  for(const t of trades){
-    const p=pos[t.symbol]??={qty:0,avg:0};const v=t.qty*t.price;
-    if(t.side=="BUY"){p.avg=(p.avg*p.qty+v)/(p.qty+t.qty);p.qty+=t.qty;cash-=v+ +t.brokerage}
-    else{done.push({...t,pnl:(t.price-p.avg)*t.qty});p.qty-=t.qty;cash+=v-t.brokerage}
+// ---------- AUTH ----------
+function swap(){mode=mode=="in"?"up":"in";nm.classList.toggle("hide",mode=="in");
+  $("go").textContent=mode=="in"?"Login":"Account banao";$("sw").textContent=mode=="in"?"Naya account banao":"Pehle se account hai? Login";err.textContent=""}
+async function doAuth(){
+  err.textContent="";
+  if(SB_URL.startsWith("YOUR"))return err.textContent="Pehle index.html mein Supabase URL aur key daalo";
+  if(!sb)return err.textContent=initErr||"Supabase load nahi hua, internet check karo";
+  const email=em.value.trim(),password=pw.value;
+  if(!email||password.length<6)return err.textContent="Email aur 6+ character ka password daalo";
+  if(mode=="up"){
+    if(!nm.value.trim())return err.textContent="Naam daalo";
+    const{data,error}=await sb.auth.signUp({email,password,options:{data:{name:nm.value.trim()}}});
+    if(error)return err.textContent=error.message;
+    if(!data.session)return err.textContent="Account ban gaya, par Supabase mein 'Confirm email' ON hai. Use OFF karo ya email confirm karke login karo.";
+  }else{
+    const{error}=await sb.auth.signInWithPassword({email,password});
+    if(error)return err.textContent=error.message;
   }
-  return{pos,cash,done};
+  start();
 }
-function tick(){for(const s in px)px[s]=Math.max(1,px[s]*(1+(Math.random()-.5)*.002));renderWL();if(cur=="pos")renderV()}
+async function start(){
+  if(!sb)return;
+  const{data}=await sb.auth.getSession();if(!data.session)return;
+  user=data.session.user;auth.classList.add("hide");app.classList.remove("hide");
+  await load();go("wl");setInterval(tick,1500);
+}
+async function load(){
+  const{data,error}=await sb.from("orders").select("*").order("created_at",{ascending:false});
+  if(error)toast(error.message);orders=data||[];paint(true);
+}
 
-function renderAll(){renderWL();renderOrder();renderV();cash.textContent="₹"+f(calc().cash)}
-function renderWL(){
-  wl.innerHTML=Object.keys(px).map(s=>{const ch=px[s]-base[s],pc=ch/base[s]*100;
-  return `<div class="row" onclick="pick('${s}')"><b class="${cls(ch)}">${s}</b><span>${f(px[s])} <small class="${cls(ch)}">${pc.toFixed(2)}%</small></span></div>`}).join("");
+// ---------- CALCULATIONS ----------
+function chg(side,v){const b=Math.min(20,v*.0003),x=v*.0000297;
+  return{b:+b.toFixed(2),c:+(v*.001+x+.18*(b+x)+(side=="BUY"?v*.00015:0)).toFixed(2)}}
+function calc(){
+  let cash=1e6,res=0,hold=0;const pos={},pnl={};
+  const done=orders.filter(o=>o.status=="COMPLETE").sort((a,b)=>new Date(a.exec_at)-new Date(b.exec_at));
+  for(const o of done){
+    const p=pos[o.symbol]??={qty:0,avg:0},v=o.qty*o.price,c=+o.brokerage+ +o.charges;
+    if(o.side=="BUY"){p.avg=(p.avg*p.qty+v)/(p.qty+o.qty);p.qty+=o.qty;cash-=v+c}
+    else{pnl[o.id]=(o.price-p.avg)*o.qty;res+=pnl[o.id];p.qty-=o.qty;cash+=v-c}
+  }
+  for(const o of orders)if(o.status=="OPEN"&&o.side=="BUY")hold+=o.qty*o.limit_price;
+  let used=0;for(const s in pos)if(pos[s].qty>0)used+=pos[s].qty*pos[s].avg;
+  return{cash,pos,pnl,res,used,avail:cash-hold};
 }
-function pick(s){sel=s;renderOrder()}
-function renderOrder(){
-  if(!sel)return;
-  order.innerHTML=`<b>${sel}</b> @ ₹${f(px[sel])} &nbsp; Qty <input id="q" type="number" min="1" value="1" style="width:90px"> &nbsp;
-  <button class="buy" onclick="place('BUY')">BUY</button> <button class="sell" onclick="place('SELL')">SELL</button>
-  <small> Brokerage: ₹20 ya 0.03% (jo kam ho)</small>`;
-}
-async function place(side){
-  const qty=parseInt(q.value),price=px[sel],{pos,cash:c}=calc(),v=qty*price,b=Math.min(20,v*.0003);
-  if(!(qty>0))return;
-  if(side=="BUY"&&c<v+b)return alert("Funds kam hain");
-  if(side=="SELL"&&(pos[sel]?.qty||0)<qty)return alert("Itne shares holding mein nahi hain");
-  const{error}=await sb.from("trades").insert({symbol:sel,side,qty,price:+price.toFixed(2),brokerage:+b.toFixed(2)});
-  error?alert(error.message):load();
-}
-function tab(t){cur=t;["pos","ord","bill"].forEach(x=>document.getElementById("t-"+x).classList.toggle("on",x==t));renderV()}
 
-function renderV(){
-  const{pos,done}=calc();
-  if(cur=="pos"){
-    let tot=0;const r=Object.entries(pos).filter(([,p])=>p.qty>0).map(([s,p])=>{const pl=(px[s]-p.avg)*p.qty;tot+=pl;
-      return `<tr><td>${s}</td><td>${p.qty}</td><td>${f(p.avg)}</td><td>${f(px[s])}</td><td class="${cls(pl)}">${f(pl)}</td></tr>`}).join("");
-    v.innerHTML=`<table><tr><th>Instrument</th><th>Qty</th><th>Avg</th><th>LTP</th><th>P&L</th></tr>${r||'<tr><td colspan=5>Koi open position nahi</td></tr>'}</table><h3 class="${cls(tot)}">Unrealised P&L: ₹${f(tot)}</h3>`;
-  }else if(cur=="ord"){
-    v.innerHTML=`<table><tr><th>Time</th><th>Type</th><th>Instrument</th><th>Qty</th><th>Price</th><th>Brokerage</th></tr>${[...trades].reverse().map(t=>
-      `<tr><td>${new Date(t.created_at).toLocaleString("en-IN")}</td><td class="${t.side=="BUY"?"up":"dn"}">${t.side}</td><td>${t.symbol}</td><td>${t.qty}</td><td>${f(t.price)}</td><td>${f(t.brokerage)}</td></tr>`).join("")}</table>`;
-  }else bill(done);
+// ---------- LIVE PRICES + LIMIT ORDER FILL ----------
+const filling=new Set();
+function tick(){
+  for(const s in px)px[s]=Math.max(1,px[s]*(1+(Math.random()-.5)*.0016));
+  for(const o of orders)if(o.status=="OPEN"&&!filling.has(o.id)){
+    const p=px[o.symbol];
+    if(o.side=="BUY"?p<=o.limit_price:p>=o.limit_price){
+      filling.add(o.id);const{b,c}=chg(o.side,o.qty*o.limit_price);
+      sb.from("orders").update({status:"COMPLETE",price:o.limit_price,brokerage:b,charges:c,exec_at:new Date().toISOString()})
+        .eq("id",o.id).eq("status","OPEN").then(()=>{load();toast(o.symbol+" limit order execute hua")});
+    }
+  }
+  paint(false);
 }
-function bill(done){
-  const el=document.getElementById("wk");let d=el?new Date(el.value):new Date();
-  d.setDate(d.getDate()-((d.getDay()+6)%7));d.setHours(0,0,0,0);const e=new Date(d);e.setDate(e.getDate()+7);
-  const inW=x=>{const t=new Date(x.created_at);return t>=d&&t<e};
-  const wt=trades.filter(inW),pnl=done.filter(inW).reduce((a,t)=>a+t.pnl,0),br=wt.reduce((a,t)=>a+ +t.brokerage,0);
-  const pl=Object.fromEntries(done.map(t=>[t.id,t.pnl]));
-  const iso=d.toISOString().slice(0,10);
-  v.innerHTML=`<div class="noprint">Week (koi bhi date): <input id="wk" type="date" value="${el?el.value:new Date().toISOString().slice(0,10)}" onchange="renderV()"> <button class="pri" onclick="print()">Download PDF</button></div>
-  <h2>Weekly Settlement Bill</h2><p>${user.email}<br>Week: ${d.toLocaleDateString("en-IN")} – ${new Date(e-864e5).toLocaleDateString("en-IN")}</p>
-  <table><tr><th>Date</th><th>Instrument</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th><th>Brokerage</th><th>Realised P&L</th></tr>
-  ${wt.map(t=>`<tr><td>${new Date(t.created_at).toLocaleDateString("en-IN")}</td><td>${t.symbol}</td><td>${t.side}</td><td>${t.qty}</td><td>${f(t.price)}</td><td>${f(t.qty*t.price)}</td><td>${f(t.brokerage)}</td><td>${t.id in pl?f(pl[t.id]):"-"}</td></tr>`).join("")||'<tr><td colspan=8>Is hafte koi trade nahi</td></tr>'}</table>
-  <p>Gross P&L: <b class="${cls(pnl)}">₹${f(pnl)}</b><br>Total Brokerage: <b>₹${f(br)}</b><br>Net P&L: <b class="${cls(pnl-br)}">₹${f(pnl-br)}</b></p>`;
+
+// ---------- NAVIGATION / VIEWS ----------
+function go(x){view=x;["wl","or","pf","ac"].forEach(k=>$("n-"+k).classList.toggle("on",k==x));
+  $("title").textContent={wl:"Watchlist",or:"Orders",pf:"Portfolio",ac:"Account"}[x];paint(true)}
+
+function paint(full){
+  if(!user)return;
+  if(view=="wl"){
+    if(!$("wlist")){v.innerHTML=`<div class="card" style="margin:14px"><input id="sq" placeholder="Search & add"><div id="sr"></div></div><div id="wlist"></div>`;
+      $("sq").oninput=function(){window._q=this.value;paint(true)};full=true}
+    const q=(window._q||"").toUpperCase();
+    if(full)$("sr").innerHTML=q?Object.keys(base).filter(s=>s.includes(q)&&!wl.includes(s)).slice(0,6)
+      .map(s=>`<div class="row" onclick="addWl('${s}')"><span>${s}</span><span style="color:var(--b)">+ Add</span></div>`).join(""):"";
+    $("wlist").innerHTML=wl.map(s=>{const ch=px[s]-base[s],pc=ch/base[s]*100;
+      return `<div class="row" onclick="${idx.has(s)?"":`openSheet('${s}','BUY')`}"><div><div class="${cl(ch)}">${s}</div><div class="sub">${idx.has(s)?"INDICES":"NSE"}</div></div>
+      <div style="text-align:right"><div class="${cl(ch)}">${f(px[s])}</div><div class="sub">${ch>=0?"+":""}${f(ch)} (${pc.toFixed(2)}%)
+      <span style="padding-left:8px" onclick="event.stopPropagation();rmWl('${s}')">✕</span></div></div></div>`}).join("");
+  }else if(view=="or"&&full){
+    const open=orders.filter(o=>o.status=="OPEN"),ex=orders.filter(o=>o.status!="OPEN"),list=otab=="open"?open:ex;
+    v.innerHTML=`<div class="tabs"><a class="${otab=="open"?"on":""}" onclick="otab='open';paint(true)">Open (${open.length})</a>
+      <a class="${otab=="ex"?"on":""}" onclick="otab='ex';paint(true)">Executed (${ex.length})</a></div>`+
+      (list.map(o=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between">
+        <span><span class="tag ${o.side}">${o.side}</span> ${o.status=="COMPLETE"?o.qty+"/"+o.qty:"0/"+o.qty}</span>
+        <span class="sub">${TM(o.exec_at||o.created_at)} <span class="st ${o.status}">${o.status}</span></span></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px"><b>${o.symbol}</b>
+        <span>${o.status=="COMPLETE"?"Avg. "+f(o.price):o.limit_price?f(o.limit_price):"0.00"}</span></div>
+        <div style="display:flex;justify-content:space-between" class="sub"><span>NSE${o.note?" · "+esc(o.note):""}</span><span>${o.order_type}</span></div>
+        ${o.status=="OPEN"?`<button class="full" style="margin-top:8px;background:var(--r)" onclick="cancelOrder(${o.id})">Cancel</button>`:""}</div>`).join("")
+        ||'<p class="sub" style="padding:24px;text-align:center">Koi order nahi</p>');
+  }else if(view=="pf"){
+    const{pos,res}=calc();let inv=0,cur=0;
+    const rows=Object.entries(pos).filter(([,p])=>p.qty>0).map(([s,p])=>{
+      const pl=(px[s]-p.avg)*p.qty;inv+=p.avg*p.qty;cur+=px[s]*p.qty;
+      return `<div class="row" onclick="openSheet('${s}','SELL')"><div><span class="sub">Qty. ${p.qty} &nbsp; Avg. ${f(p.avg)}</span><div>${s}</div></div>
+        <div style="text-align:right"><div class="${cl(pl)}">${f(pl)}</div><div class="sub">LTP ${f(px[s])}</div></div></div>`}).join("");
+    v.innerHTML=`<div class="card" style="text-align:center"><div class="mut">Unrealised P&L</div><div class="${cl(cur-inv)}" style="font-size:28px">${f(cur-inv)}</div>
+      <div class="sub">Invested ${f(inv)} · Current ${f(cur)} · Realised ${f(res)}</div></div>`+(rows||'<p class="sub" style="padding:24px;text-align:center">Koi holding nahi. Watchlist se trade karo.</p>');
+  }else if(view=="ac"&&full){
+    const c=calc(),name=user.user_metadata?.name||"User";
+    v.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:20px">${esc(name.toUpperCase())}</div>
+      <div class="sub">${esc(user.email)}</div></div><div style="width:60px;height:60px;border-radius:50%;background:#e3eeff;color:var(--b);font-size:24px;display:flex;align-items:center;justify-content:center">${esc(name.slice(0,2).toUpperCase())}</div></div></div>
+      <div class="row"><span>Available margin</span><b>₹${f(c.avail)}</b></div><div class="row"><span>Used margin</span><b>₹${f(c.used)}</b></div>
+      <div class="row"><span>Opening balance</span><b>₹${f(1e6)}</b></div>
+      <div class="card"><b>Weekly bill (contract note)</b><input id="wk" type="date" value="${new Date().toISOString().slice(0,10)}"><button class="full" onclick="showBill()">Bill dekho / Download</button></div>
+      <div class="row" onclick="resetAcc()"><span>Account reset (₹10,00,000 se dobara)</span><span>↻</span></div>
+      <div class="row" onclick="sb.auth.signOut().then(()=>location.reload())"><span>Logout</span><span>⎋</span></div>`;
+  }
+}
+function addWl(s){wl.push(s);window._q="";saveWl();paint(true)}
+function rmWl(s){wl=wl.filter(x=>x!=s);saveWl();paint(true)}
+
+// ---------- ORDER SHEET ----------
+function openSheet(sym,side){
+  sheet={sym,side};sh_();$("sheet").classList.remove("hide");
+}
+function sh_(){
+  const{sym,side}=sheet,col=side=="BUY"?"var(--b)":"var(--o)";
+  $("sh").innerHTML=`<div style="display:flex;justify-content:space-between"><b style="font-size:18px">${sym}</b><span>₹${f(px[sym])}</span></div>
+  <div style="display:flex;gap:8px;margin:10px 0"><button class="full" style="background:${side=="BUY"?"var(--b)":"#ccc"}" onclick="sheet.side='BUY';sh_()">BUY</button>
+  <button class="full" style="background:${side=="SELL"?"var(--o)":"#ccc"}" onclick="sheet.side='SELL';sh_()">SELL</button></div>
+  <label class="sub">Quantity</label><input id="q" type="number" min="1" value="1">
+  <label class="sub">Order type</label><select id="ty" onchange="$('lpw').classList.toggle('hide',this.value=='MARKET')"><option>MARKET</option><option>LIMIT</option></select>
+  <div id="lpw" class="hide"><label class="sub">Limit price</label><input id="lp" type="number" step="0.05" value="${px[sym].toFixed(2)}"></div>
+  <button class="full" style="background:${col};margin-top:8px" onclick="place()">${side} ${sym}</button>`;
+}
+function closeSheet(){$("sheet").classList.add("hide")}
+
+async function place(){
+  const{sym,side}=sheet,qty=parseInt($("q").value),lim=$("ty").value=="LIMIT",lp=parseFloat($("lp").value);
+  if(!(qty>0))return toast("Sahi quantity daalo");
+  if(lim&&!(lp>0))return toast("Limit price daalo");
+  const price=lim?lp:px[sym],{b,c}=chg(side,qty*price),{pos,avail}=calc();
+  let note=null;
+  if(side=="BUY"&&avail<qty*price+b+c)note="Insufficient funds";
+  const pend=orders.filter(o=>o.status=="OPEN"&&o.side=="SELL"&&o.symbol==sym).reduce((a,o)=>a+o.qty,0);
+  if(side=="SELL"&&(pos[sym]?.qty||0)-pend<qty)note="Insufficient holdings";
+  const row={symbol:sym,side,qty,order_type:lim?"LIMIT":"MARKET",limit_price:lim?lp:null,status:note?"REJECTED":lim?"OPEN":"COMPLETE",note};
+  if(!note&&!lim)Object.assign(row,{price:+price.toFixed(2),brokerage:b,charges:c,exec_at:new Date().toISOString()});
+  const{error}=await sb.from("orders").insert(row);
+  closeSheet();if(error)return toast(error.message);
+  await load();toast(note?"Order rejected: "+note:lim?"Limit order lag gaya":"Order execute ho gaya");
+}
+async function cancelOrder(id){await sb.from("orders").update({status:"CANCELLED"}).eq("id",id).eq("status","OPEN");load()}
+async function resetAcc(){if(!confirm("Saare orders delete honge. Pakka reset karna hai?"))return;
+  await sb.from("orders").delete().eq("user_id",user.id);load();toast("Account reset ho gaya")}
+
+// ---------- WEEKLY BILL ----------
+function showBill(){
+  const d=new Date($("wk").value);d.setDate(d.getDate()-(d.getDay()+6)%7);d.setHours(0,0,0,0);
+  const e=new Date(d);e.setDate(e.getDate()+7);const{pnl}=calc();
+  const w=orders.filter(o=>o.status=="COMPLETE"&&new Date(o.exec_at)>=d&&new Date(o.exec_at)<e).sort((a,b)=>new Date(a.exec_at)-new Date(b.exec_at));
+  const turn=w.reduce((a,o)=>a+o.qty*o.price,0),br=w.reduce((a,o)=>a+ +o.brokerage,0),ch=w.reduce((a,o)=>a+ +o.charges,0),
+    gross=w.reduce((a,o)=>a+(pnl[o.id]||0),0),D=x=>x.toLocaleDateString("en-IN");
+  $("bill").innerHTML=`<div class="noprint" style="display:flex;gap:8px;margin-bottom:14px"><button onclick="print()">Download PDF</button><button style="background:#888" onclick="$('bill').classList.add('hide')">Close</button></div>
+  <h2 style="margin:0">Weekly Settlement Bill</h2><p>Client: <b>${esc(user.user_metadata?.name||"")}</b> (${esc(user.email)})<br>Period: ${D(d)} – ${D(new Date(e-864e5))}</p>
+  <div style="overflow-x:auto"><table><tr><th>Date/Time</th><th>Instrument</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th><th>Brokerage</th><th>Other chg</th><th>Realised P&L</th></tr>
+  ${w.map(o=>`<tr><td>${new Date(o.exec_at).toLocaleString("en-IN",{hour12:false})}</td><td>${o.symbol}</td><td>${o.side}</td><td>${o.qty}</td><td>${f(o.price)}</td><td>${f(o.qty*o.price)}</td><td>${f(o.brokerage)}</td><td>${f(o.charges)}</td><td>${o.id in pnl?f(pnl[o.id]):"-"}</td></tr>`).join("")||'<tr><td colspan="9">Is hafte koi trade nahi</td></tr>'}</table></div>
+  <p>Turnover: ₹${f(turn)}<br>Gross realised P&L: <b class="${cl(gross)}">₹${f(gross)}</b><br>Brokerage: ₹${f(br)}<br>Other charges (STT, GST, exchange, stamp): ₹${f(ch)}<br>
+  <b>Net P&L: <span class="${cl(gross-br-ch)}">₹${f(gross-br-ch)}</span></b></p>
+  <p class="sub">Paper trading bill. Is mein koi asli paisa involved nahi hai.</p>`;
+  $("bill").classList.remove("hide");
 }
 start();
 </script></body></html>
