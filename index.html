@@ -27,6 +27,11 @@ nav a{flex:1;text-align:center;padding:10px 0;font-size:12px;color:#666;cursor:p
 #bill table{width:100%;border-collapse:collapse;font-size:12px}#bill th,#bill td{padding:6px;border-bottom:1px solid #eee;text-align:right}
 #bill th:first-child,#bill td:first-child{text-align:left}
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:6px;z-index:20}
+.sw{position:relative;height:52px;border-radius:26px;overflow:hidden}
+.sw span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;letter-spacing:2px;font-size:12px;font-weight:600}
+.sw input{-webkit-appearance:none;appearance:none;width:100%;height:52px;margin:0;padding:0;border:0;background:transparent;position:relative;z-index:2}
+.sw input::-webkit-slider-thumb{-webkit-appearance:none;width:52px;height:52px;border-radius:50%;background:#fff;border:3px solid currentColor}
+.sw input::-moz-range-thumb{width:46px;height:46px;border-radius:50%;background:#fff;border:3px solid currentColor}
 @media print{#app,#auth,#sheet,.noprint{display:none!important}#bill{position:static}}
 </style></head><body>
 
@@ -56,7 +61,7 @@ nav a{flex:1;text-align:center;padding:10px 0;font-size:12px;color:#666;cursor:p
 
 <script>
 // ===== Yahan apna Supabase URL aur anon/publishable key daalo =====
-const SB_URL="https://cdmsoruorhnabzowufcf.supabase.co", SB_KEY="sb_publishable_SQvCYfQdAacH6fyoE9Pv1w_k2Jd0N_X";
+const SB_URL="YOUR_SUPABASE_URL", SB_KEY="YOUR_SUPABASE_ANON_KEY";
 let sb,initErr="";
 try{sb=supabase.createClient(SB_URL.trim(),SB_KEY.trim())}catch(e){initErr="Supabase URL/key galat hai: "+e.message}
 
@@ -70,7 +75,9 @@ const toast=m=>{const t=document.createElement("div");t.id="toast";t.textContent
 // Sample prices (simulated)
 const base={"NIFTY 50":26000,"SENSEX":85000,"NIFTY BANK":59000,RELIANCE:1500,TCS:3100,HDFCBANK:1000,INFY:1550,ICICIBANK:1350,SBIN:950,ITC:410,LT:3900,BHARTIARTL:2100,AXISBANK:1250,KOTAKBANK:2100,TATASTEEL:170,WIPRO:260,MARUTI:16000,SUNPHARMA:1700,HINDUNILVR:2400,ONGC:240,PNB:115,VEDL:500};
 const idx=new Set(["NIFTY 50","SENSEX","NIFTY BANK"]);
-const px={...base};
+const yt=s=>({"NIFTY 50":"^NSEI","SENSEX":"^BSESN","NIFTY BANK":"^NSEBANK"})[s]||s+".NS";
+const px={...base},prev={...base};
+let uni=Object.keys(base).filter(k=>!idx.has(k)).map(s=>({s,n:s})),live=false;
 let user,orders=[],view="wl",otab="open",sheet={},mode="in";
 let wl=["NIFTY 50","SENSEX","NIFTY BANK","RELIANCE","TCS","HDFCBANK","INFY","SBIN","ITC","PNB"];
 try{wl=JSON.parse(localStorage.getItem("wl"))||wl}catch(e){}
@@ -100,7 +107,7 @@ async function start(){
   if(!sb)return;
   const{data}=await sb.auth.getSession();if(!data.session)return;
   user=data.session.user;auth.classList.add("hide");app.classList.remove("hide");
-  await load();go("wl");setInterval(tick,1500);
+  await load();go("wl");loadUni();quotes();setInterval(quotes,6000);setInterval(tick,1500);
 }
 async function load(){
   const{data,error}=await sb.from("orders").select("*").order("created_at",{ascending:false});
@@ -123,11 +130,25 @@ function calc(){
   return{cash,pos,pnl,res,used,avail:cash-hold};
 }
 
+// ---------- ALL NSE STOCKS + LIVE PRICES (Edge Function "market") ----------
+async function loadUni(){
+  try{const c=JSON.parse(localStorage.getItem("uni"));if(c&&c.length>100)uni=c}catch(e){}
+  try{const{data,error}=await sb.functions.invoke("market",{body:{action:"list"}});
+    if(!error&&Array.isArray(data)&&data.length>100){uni=data;try{localStorage.setItem("uni",JSON.stringify(data))}catch(e){}}}catch(e){}
+}
+async function quotes(){
+  const syms=new Set(wl);orders.forEach(o=>syms.add(o.symbol));
+  try{const{data,error}=await sb.functions.invoke("market",{body:{action:"quote",symbols:[...syms].slice(0,40).map(yt)}});
+    if(error||!data)throw 0;live=true;
+    for(const x of syms){const q=data[yt(x)];if(q&&q.p){px[x]=q.p;prev[x]=q.c||q.p}}
+  }catch(e){live=false}
+  paint(false);
+}
 // ---------- LIVE PRICES + LIMIT ORDER FILL ----------
 const filling=new Set();
 function tick(){
-  for(const s in px)px[s]=Math.max(1,px[s]*(1+(Math.random()-.5)*.0016));
-  for(const o of orders)if(o.status=="OPEN"&&!filling.has(o.id)){
+  if(!live)for(const s in base)px[s]=Math.max(1,px[s]*(1+(Math.random()-.5)*.0016));
+  for(const o of orders)if(o.status=="OPEN"&&px[o.symbol]&&!filling.has(o.id)){
     const p=px[o.symbol];
     if(o.side=="BUY"?p<=o.limit_price:p>=o.limit_price){
       filling.add(o.id);const{b,c}=chg(o.side,o.qty*o.limit_price);
@@ -148,12 +169,12 @@ function paint(full){
     if(!$("wlist")){v.innerHTML=`<div class="card" style="margin:14px"><input id="sq" placeholder="Search & add"><div id="sr"></div></div><div id="wlist"></div>`;
       $("sq").oninput=function(){window._q=this.value;paint(true)};full=true}
     const q=(window._q||"").toUpperCase();
-    if(full)$("sr").innerHTML=q?Object.keys(base).filter(s=>s.includes(q)&&!wl.includes(s)).slice(0,6)
-      .map(s=>`<div class="row" onclick="addWl('${s}')"><span>${s}</span><span style="color:var(--b)">+ Add</span></div>`).join(""):"";
-    $("wlist").innerHTML=wl.map(s=>{const ch=px[s]-base[s],pc=ch/base[s]*100;
-      return `<div class="row" onclick="${idx.has(s)?"":`openSheet('${s}','BUY')`}"><div><div class="${cl(ch)}">${s}</div><div class="sub">${idx.has(s)?"INDICES":"NSE"}</div></div>
+    if(full)$("sr").innerHTML=q?[...Object.keys(base).filter(k=>idx.has(k)).map(x=>({s:x,n:"INDEX"})),...uni].filter(x=>(x.s.includes(q)||x.n.toUpperCase().includes(q))&&!wl.includes(x.s)).slice(0,12)
+      .map(x=>`<div class="row" onclick="addWl('${esc(x.s)}')"><span>${esc(x.s)} <span class="sub">${esc(x.n)}</span></span><span style="color:var(--b)">+ Add</span></div>`).join(""):"";
+    $("wlist").innerHTML=wl.map(s=>{if(!px[s])return `<div class="row"><span>${esc(s)}</span><span class="sub">price load ho raha hai… <span onclick="rmWl('${esc(s)}')">✕</span></span></div>`;const ch=px[s]-prev[s],pc=ch/prev[s]*100;
+      return `<div class="row" onclick="${idx.has(s)?"":`openSheet('${esc(s)}','BUY')`}"><div><div class="${cl(ch)}">${s}</div><div class="sub">${idx.has(s)?"INDICES":"NSE"}</div></div>
       <div style="text-align:right"><div class="${cl(ch)}">${f(px[s])}</div><div class="sub">${ch>=0?"+":""}${f(ch)} (${pc.toFixed(2)}%)
-      <span style="padding-left:8px" onclick="event.stopPropagation();rmWl('${s}')">✕</span></div></div></div>`}).join("");
+      <span style="padding-left:8px" onclick="event.stopPropagation();rmWl('${esc(s)}')">✕</span></div></div></div>`}).join("");
   }else if(view=="or"&&full){
     const open=orders.filter(o=>o.status=="OPEN"),ex=orders.filter(o=>o.status!="OPEN"),list=otab=="open"?open:ex;
     v.innerHTML=`<div class="tabs"><a class="${otab=="open"?"on":""}" onclick="otab='open';paint(true)">Open (${open.length})</a>
@@ -163,15 +184,15 @@ function paint(full){
         <span class="sub">${TM(o.exec_at||o.created_at)} <span class="st ${o.status}">${o.status}</span></span></div>
         <div style="display:flex;justify-content:space-between;margin-top:8px"><b>${o.symbol}</b>
         <span>${o.status=="COMPLETE"?"Avg. "+f(o.price):o.limit_price?f(o.limit_price):"0.00"}</span></div>
-        <div style="display:flex;justify-content:space-between" class="sub"><span>NSE${o.note?" · "+esc(o.note):""}</span><span>${o.order_type}</span></div>
+        <div style="display:flex;justify-content:space-between" class="sub"><span>NSE${o.note?" · "+esc(o.note):""}</span><span>${o.product||"CNC"} ${o.order_type}</span></div>
         ${o.status=="OPEN"?`<button class="full" style="margin-top:8px;background:var(--r)" onclick="cancelOrder(${o.id})">Cancel</button>`:""}</div>`).join("")
         ||'<p class="sub" style="padding:24px;text-align:center">Koi order nahi</p>');
   }else if(view=="pf"){
     const{pos,res}=calc();let inv=0,cur=0;
     const rows=Object.entries(pos).filter(([,p])=>p.qty>0).map(([s,p])=>{
-      const pl=(px[s]-p.avg)*p.qty;inv+=p.avg*p.qty;cur+=px[s]*p.qty;
-      return `<div class="row" onclick="openSheet('${s}','SELL')"><div><span class="sub">Qty. ${p.qty} &nbsp; Avg. ${f(p.avg)}</span><div>${s}</div></div>
-        <div style="text-align:right"><div class="${cl(pl)}">${f(pl)}</div><div class="sub">LTP ${f(px[s])}</div></div></div>`}).join("");
+      const L=px[s]||p.avg,pl=(L-p.avg)*p.qty;inv+=p.avg*p.qty;cur+=L*p.qty;
+      return `<div class="row" onclick="openSheet('${esc(s)}','SELL')"><div><span class="sub">Qty. ${p.qty} &nbsp; Avg. ${f(p.avg)}</span><div>${s}</div></div>
+        <div style="text-align:right"><div class="${cl(pl)}">${f(pl)}</div><div class="sub">LTP ${f(L)}</div></div></div>`}).join("");
     v.innerHTML=`<div class="card" style="text-align:center"><div class="mut">Unrealised P&L</div><div class="${cl(cur-inv)}" style="font-size:28px">${f(cur-inv)}</div>
       <div class="sub">Invested ${f(inv)} · Current ${f(cur)} · Realised ${f(res)}</div></div>`+(rows||'<p class="sub" style="padding:24px;text-align:center">Koi holding nahi. Watchlist se trade karo.</p>');
   }else if(view=="ac"&&full){
@@ -185,27 +206,35 @@ function paint(full){
       <div class="row" onclick="sb.auth.signOut().then(()=>location.reload())"><span>Logout</span><span>⎋</span></div>`;
   }
 }
-function addWl(s){wl.push(s);window._q="";saveWl();paint(true)}
+function addWl(s){wl.push(s);window._q="";saveWl();$("sq").value="";paint(true);quotes()}
 function rmWl(s){wl=wl.filter(x=>x!=s);saveWl();paint(true)}
 
 // ---------- ORDER SHEET ----------
 function openSheet(sym,side){
-  sheet={sym,side};sh_();$("sheet").classList.remove("hide");
+  if(!px[sym])return toast("Price abhi load ho raha hai, thodi der baad try karo");
+  sheet={sym,side,lim:false,prod:"MIS"};sh_();$("sheet").classList.remove("hide");
 }
 function sh_(){
-  const{sym,side}=sheet,col=side=="BUY"?"var(--b)":"var(--o)";
-  $("sh").innerHTML=`<div style="display:flex;justify-content:space-between"><b style="font-size:18px">${sym}</b><span>₹${f(px[sym])}</span></div>
+  const{sym,side,lim,prod}=sheet,col=side=="BUY"?"var(--b)":"var(--o)",q0=$("q")?.value||1;
+  $("sh").innerHTML=`<div style="display:flex;justify-content:space-between"><b style="font-size:18px">${esc(sym)}</b><span>NSE ₹${f(px[sym])}</span></div>
   <div style="display:flex;gap:8px;margin:10px 0"><button class="full" style="background:${side=="BUY"?"var(--b)":"#ccc"}" onclick="sheet.side='BUY';sh_()">BUY</button>
   <button class="full" style="background:${side=="SELL"?"var(--o)":"#ccc"}" onclick="sheet.side='SELL';sh_()">SELL</button></div>
-  <label class="sub">Quantity</label><input id="q" type="number" min="1" value="1">
-  <label class="sub">Order type</label><select id="ty" onchange="$('lpw').classList.toggle('hide',this.value=='MARKET')"><option>MARKET</option><option>LIMIT</option></select>
-  <div id="lpw" class="hide"><label class="sub">Limit price</label><input id="lp" type="number" step="0.05" value="${px[sym].toFixed(2)}"></div>
-  <button class="full" style="background:${col};margin-top:8px" onclick="place()">${side} ${sym}</button>`;
+  <label class="sub">Quantity</label><input id="q" type="number" min="1" value="${q0}" oninput="mg()">
+  <label class="sub">Price</label><div style="display:flex;gap:8px"><input id="lp" type="number" step="0.05" value="${lim?px[sym].toFixed(2):""}" placeholder="At market" ${lim?"":"disabled"} oninput="mg()">
+  <button style="background:#fff;color:var(--b);border:1px solid #ddd;width:100px" onclick="sheet.lim=!sheet.lim;sh_()">${lim?"Limit":"Market"} ⇄</button></div>
+  <div style="margin:10px 0"><label><input type="radio" name="pr" style="width:auto" ${prod=="MIS"?"checked":""} onclick="sheet.prod='MIS'"> Intraday</label> &nbsp;
+  <label><input type="radio" name="pr" style="width:auto" ${prod=="CNC"?"checked":""} onclick="sheet.prod='CNC'"> Longterm</label></div>
+  <div class="sub" id="mg" style="background:#f6f6f6;padding:8px;border-radius:4px"></div>
+  <div class="sw" style="background:${col};color:${col};margin-top:12px"><span>SWIPE TO ${side}</span><input type="range" min="0" max="100" value="0" oninput="if(+this.value>=97){this.disabled=true;place()}" onchange="this.value=0"></div>`;
+  mg();
 }
+function mg(){const{sym,side,lim}=sheet,q=parseInt($("q").value)||0,p=lim?parseFloat($("lp").value)||0:px[sym],v=q*p,{b,c}=chg(side,v);
+  $("mg").innerHTML=`Margin required ₹${f(side=="BUY"?v+b+c:0)} &nbsp;|&nbsp; Avail. ₹${f(calc().avail)}`}
 function closeSheet(){$("sheet").classList.add("hide")}
 
-async function place(){
-  const{sym,side}=sheet,qty=parseInt($("q").value),lim=$("ty").value=="LIMIT",lp=parseFloat($("lp").value);
+async function place(){try{await place_()}finally{if(!$("sheet").classList.contains("hide"))sh_()}}
+async function place_(){
+  const{sym,side,prod}=sheet,lim=sheet.lim,qty=parseInt($("q").value),lp=parseFloat($("lp").value);
   if(!(qty>0))return toast("Sahi quantity daalo");
   if(lim&&!(lp>0))return toast("Limit price daalo");
   const price=lim?lp:px[sym],{b,c}=chg(side,qty*price),{pos,avail}=calc();
@@ -213,7 +242,7 @@ async function place(){
   if(side=="BUY"&&avail<qty*price+b+c)note="Insufficient funds";
   const pend=orders.filter(o=>o.status=="OPEN"&&o.side=="SELL"&&o.symbol==sym).reduce((a,o)=>a+o.qty,0);
   if(side=="SELL"&&(pos[sym]?.qty||0)-pend<qty)note="Insufficient holdings";
-  const row={symbol:sym,side,qty,order_type:lim?"LIMIT":"MARKET",limit_price:lim?lp:null,status:note?"REJECTED":lim?"OPEN":"COMPLETE",note};
+  const row={product:prod,symbol:sym,side,qty,order_type:lim?"LIMIT":"MARKET",limit_price:lim?lp:null,status:note?"REJECTED":lim?"OPEN":"COMPLETE",note};
   if(!note&&!lim)Object.assign(row,{price:+price.toFixed(2),brokerage:b,charges:c,exec_at:new Date().toISOString()});
   const{error}=await sb.from("orders").insert(row);
   closeSheet();if(error)return toast(error.message);
