@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kite Paper Trading</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.4 "Segoe UI",Arial,sans-serif;color:#444;background:#fff}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid #eee}
+.logo{color:#ff5722;font-weight:700;font-size:18px}
+.wrap{display:flex;min-height:calc(100vh - 50px)}
+#wl{width:380px;border-right:1px solid #eee}#main{flex:1;padding:16px 24px;overflow:auto}
+.row{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #f3f3f3;cursor:pointer}
+.row:hover{background:#fafafa}.up{color:#4caf50}.dn{color:#df514c}
+.tabs a{margin-right:20px;padding-bottom:6px;cursor:pointer;color:#666}.tabs a.on{color:#ff5722;border-bottom:2px solid #ff5722}
+table{width:100%;border-collapse:collapse;margin-top:10px}th,td{padding:8px;text-align:right;border-bottom:1px solid #f0f0f0}
+th:first-child,td:first-child{text-align:left}th{color:#888;font-weight:500}
+button,input,select{font:inherit;padding:8px 14px;border:1px solid #ddd;border-radius:3px}
+button{cursor:pointer;color:#fff;border:0}.buy{background:#4184f3}.sell{background:#ff5722}.pri{background:#ff5722}
+.card{border:1px solid #eee;padding:14px;margin-bottom:14px;border-radius:3px}
+#auth{max-width:320px;margin:90px auto;text-align:center}#auth input{width:100%;margin:6px 0}
+.hide{display:none}
+@media print{header,#wl,.tabs,.noprint{display:none!important}.wrap{display:block}}
+@media(max-width:800px){.wrap{display:block}#wl{width:100%}}
+</style></head><body>
+
+<div id="auth">
+  <div class="logo" style="font-size:26px">Kite Paper</div><p>Paper trading · ₹10,00,000 virtual funds</p>
+  <input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
+  <button class="pri" style="width:100%" onclick="login()">Login</button>
+  <p><a href="#" onclick="signup();return false" style="color:#4184f3">Create account</a></p>
+  <p id="msg" class="dn"></p>
+</div>
+
+<div id="app" class="hide">
+<header><span class="logo">Kite Paper</span><span>Funds: <b id="cash"></b> &nbsp; <a href="#" onclick="sb.auth.signOut().then(()=>location.reload())">Logout</a></span></header>
+<div class="wrap">
+  <div id="wl"></div>
+  <div id="main">
+    <div class="card noprint" id="order">Select a stock from watchlist</div>
+    <div class="tabs noprint"><a id="t-pos" class="on" onclick="tab('pos')">Positions</a><a id="t-ord" onclick="tab('ord')">Orders</a><a id="t-bill" onclick="tab('bill')">Weekly Bill</a></div>
+    <div id="v"></div>
+  </div>
+</div></div>
+
+<script>
+// 1) Yahan apna Supabase URL aur anon key daalo
+const sb = supabase.createClient("YOUR_SUPABASE_URL", "YOUR_SUPABASE_ANON_KEY");
+const base={RELIANCE:2900,TCS:4100,INFY:1850,HDFCBANK:1650,SBIN:800,ITC:470,TATAMOTORS:780,LIQUIDCASE:104.2};
+const px={...base};let trades=[],sel=null,cur="pos",user=null;
+const f=n=>Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const cls=n=>n>=0?"up":"dn";
+
+async function login(){const{error}=await sb.auth.signInWithPassword({email:em.value,password:pw.value});error?msg.textContent=error.message:start()}
+async function signup(){const{error}=await sb.auth.signUp({email:em.value,password:pw.value});msg.textContent=error?error.message:"Account ban gaya, ab Login karo (email confirm ho to pehle confirm karo)"}
+
+async function start(){
+  const{data}=await sb.auth.getSession();if(!data.session)return;user=data.session.user;
+  auth.classList.add("hide");app.classList.remove("hide");await load();setInterval(tick,2000);
+}
+async function load(){const{data}=await sb.from("trades").select("*").order("created_at");trades=data||[];renderAll()}
+
+// average-cost calculation
+function calc(){
+  const pos={};let cash=1000000;const done=[];
+  for(const t of trades){
+    const p=pos[t.symbol]??={qty:0,avg:0};const v=t.qty*t.price;
+    if(t.side=="BUY"){p.avg=(p.avg*p.qty+v)/(p.qty+t.qty);p.qty+=t.qty;cash-=v+ +t.brokerage}
+    else{done.push({...t,pnl:(t.price-p.avg)*t.qty});p.qty-=t.qty;cash+=v-t.brokerage}
+  }
+  return{pos,cash,done};
+}
+function tick(){for(const s in px)px[s]=Math.max(1,px[s]*(1+(Math.random()-.5)*.002));renderWL();if(cur=="pos")renderV()}
+
+function renderAll(){renderWL();renderOrder();renderV();cash.textContent="₹"+f(calc().cash)}
+function renderWL(){
+  wl.innerHTML=Object.keys(px).map(s=>{const ch=px[s]-base[s],pc=ch/base[s]*100;
+  return `<div class="row" onclick="pick('${s}')"><b class="${cls(ch)}">${s}</b><span>${f(px[s])} <small class="${cls(ch)}">${pc.toFixed(2)}%</small></span></div>`}).join("");
+}
+function pick(s){sel=s;renderOrder()}
+function renderOrder(){
+  if(!sel)return;
+  order.innerHTML=`<b>${sel}</b> @ ₹${f(px[sel])} &nbsp; Qty <input id="q" type="number" min="1" value="1" style="width:90px"> &nbsp;
+  <button class="buy" onclick="place('BUY')">BUY</button> <button class="sell" onclick="place('SELL')">SELL</button>
+  <small> Brokerage: ₹20 ya 0.03% (jo kam ho)</small>`;
+}
+async function place(side){
+  const qty=parseInt(q.value),price=px[sel],{pos,cash:c}=calc(),v=qty*price,b=Math.min(20,v*.0003);
+  if(!(qty>0))return;
+  if(side=="BUY"&&c<v+b)return alert("Funds kam hain");
+  if(side=="SELL"&&(pos[sel]?.qty||0)<qty)return alert("Itne shares holding mein nahi hain");
+  const{error}=await sb.from("trades").insert({symbol:sel,side,qty,price:+price.toFixed(2),brokerage:+b.toFixed(2)});
+  error?alert(error.message):load();
+}
+function tab(t){cur=t;["pos","ord","bill"].forEach(x=>document.getElementById("t-"+x).classList.toggle("on",x==t));renderV()}
+
+function renderV(){
+  const{pos,done}=calc();
+  if(cur=="pos"){
+    let tot=0;const r=Object.entries(pos).filter(([,p])=>p.qty>0).map(([s,p])=>{const pl=(px[s]-p.avg)*p.qty;tot+=pl;
+      return `<tr><td>${s}</td><td>${p.qty}</td><td>${f(p.avg)}</td><td>${f(px[s])}</td><td class="${cls(pl)}">${f(pl)}</td></tr>`}).join("");
+    v.innerHTML=`<table><tr><th>Instrument</th><th>Qty</th><th>Avg</th><th>LTP</th><th>P&L</th></tr>${r||'<tr><td colspan=5>Koi open position nahi</td></tr>'}</table><h3 class="${cls(tot)}">Unrealised P&L: ₹${f(tot)}</h3>`;
+  }else if(cur=="ord"){
+    v.innerHTML=`<table><tr><th>Time</th><th>Type</th><th>Instrument</th><th>Qty</th><th>Price</th><th>Brokerage</th></tr>${[...trades].reverse().map(t=>
+      `<tr><td>${new Date(t.created_at).toLocaleString("en-IN")}</td><td class="${t.side=="BUY"?"up":"dn"}">${t.side}</td><td>${t.symbol}</td><td>${t.qty}</td><td>${f(t.price)}</td><td>${f(t.brokerage)}</td></tr>`).join("")}</table>`;
+  }else bill(done);
+}
+function bill(done){
+  const el=document.getElementById("wk");let d=el?new Date(el.value):new Date();
+  d.setDate(d.getDate()-((d.getDay()+6)%7));d.setHours(0,0,0,0);const e=new Date(d);e.setDate(e.getDate()+7);
+  const inW=x=>{const t=new Date(x.created_at);return t>=d&&t<e};
+  const wt=trades.filter(inW),pnl=done.filter(inW).reduce((a,t)=>a+t.pnl,0),br=wt.reduce((a,t)=>a+ +t.brokerage,0);
+  const pl=Object.fromEntries(done.map(t=>[t.id,t.pnl]));
+  const iso=d.toISOString().slice(0,10);
+  v.innerHTML=`<div class="noprint">Week (koi bhi date): <input id="wk" type="date" value="${el?el.value:new Date().toISOString().slice(0,10)}" onchange="renderV()"> <button class="pri" onclick="print()">Download PDF</button></div>
+  <h2>Weekly Settlement Bill</h2><p>${user.email}<br>Week: ${d.toLocaleDateString("en-IN")} – ${new Date(e-864e5).toLocaleDateString("en-IN")}</p>
+  <table><tr><th>Date</th><th>Instrument</th><th>Type</th><th>Qty</th><th>Price</th><th>Value</th><th>Brokerage</th><th>Realised P&L</th></tr>
+  ${wt.map(t=>`<tr><td>${new Date(t.created_at).toLocaleDateString("en-IN")}</td><td>${t.symbol}</td><td>${t.side}</td><td>${t.qty}</td><td>${f(t.price)}</td><td>${f(t.qty*t.price)}</td><td>${f(t.brokerage)}</td><td>${t.id in pl?f(pl[t.id]):"-"}</td></tr>`).join("")||'<tr><td colspan=8>Is hafte koi trade nahi</td></tr>'}</table>
+  <p>Gross P&L: <b class="${cls(pnl)}">₹${f(pnl)}</b><br>Total Brokerage: <b>₹${f(br)}</b><br>Net P&L: <b class="${cls(pnl-br)}">₹${f(pnl-br)}</b></p>`;
+}
+start();
+</script></body></html>
